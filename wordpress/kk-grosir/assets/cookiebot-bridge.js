@@ -2,10 +2,10 @@
 (() => {
   'use strict';
   const cfg = window.KKG;
-  const api = window.KKConsent;
-  if (!cfg || cfg.consentMode !== 'external' || !api) return;
+  if (!cfg || cfg.consentMode !== 'external') return;
 
   let syncedOnce = false;
+  let pendingState = null;
   let externalDialogOpen = false;
 
   function readState() {
@@ -29,9 +29,15 @@
       advertising: Boolean(state && state.advertising),
       analytics: Boolean(state && state.analytics),
     };
+    const api = window.KKConsent;
+    if (!api || typeof api.get !== 'function' || typeof api.set !== 'function') {
+      pendingState = next;
+      return;
+    }
     const cur = api.get();
     if (syncedOnce && cur && cur.advertising === next.advertising && cur.analytics === next.analytics) return;
     syncedOnce = true;
+    pendingState = null;
     api.set(next);
   }
 
@@ -58,6 +64,15 @@
   for (const eventName of ['CookiebotOnConsentReady', 'CookiebotOnAccept', 'CookiebotOnDecline', 'CookiebotOnLoad']) {
     window.addEventListener(eventName, sync);
   }
+  window.addEventListener('kkg:consent-ready', () => {
+    syncedOnce = false;
+    if (externalDialogOpen) {
+      window.dispatchEvent(new CustomEvent('kkg:external-dialog', { detail: { open: true } }));
+    }
+    const current = readState();
+    if (current) applyState(current);
+    else if (pendingState) applyState(pendingState);
+  });
 
   window.addEventListener('kkg:open-consent', () => {
     const cb = window.Cookiebot;

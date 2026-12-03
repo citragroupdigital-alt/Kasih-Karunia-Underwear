@@ -18,8 +18,8 @@ Panduan ini mencakup instalasi staging, pengoperasian harian Admin & CS, verifik
    # Opsional bila skema/kontrak DB berubah dan target DB tes lokal terverifikasi:
    # node scripts/database-check.cjs
    ```
-2. Hasil paket siap unggah tersedia pada (**paket terbaru `v0.2.14` — perbaikan temuan Lighthouse SEO & Accessibility: isolasi `wp_robots` / legacy `noindex` / `wpseo_robots_array` & `X-Robots-Tag` khusus `/grosir/` tanpa melemahkan release blockers, sanitasi duplikat `charset`/`viewport` tema Jupiter pada `templates/page.php`, pembungkusan slide `.kkg-product-slide` valid untuk carousel `#produk`, dan keselarasan label aksesibel `.kkg-chat-preview`; meneruskan seluruh fitur `v0.2.13`**; arsip sebelumnya `v0.2.6` di `artifacts/releases/kk-grosir-0.2.6-rc.zip`, `v0.2.5` di `artifacts/releases/rollback-0.2.5/kk-grosir-0.2.5.zip`, serta `v0.2.4` di `artifacts/releases/rollback-0.2.4/kk-grosir-0.2.4.zip`):
-   - Plugin WordPress (canonical deliverable terbaru `v0.2.14`): `deliverables/kk-grosir.zip` (`v0.2.14`)
+2. Hasil paket siap unggah tersedia pada (**paket terbaru `v0.2.15` — perbaikan kompatibilitas Cookiebot Automatic Blocking `data-blockingmode="auto"` pada tag gabungan `WP_Scripts` + sinkronisasi tahan urutan muat `cookiebot-bridge.js` & `landing.js` agar GCLID tertangkap setelah persetujuan Marketing; meneruskan seluruh fitur & perbaikan SEO/Accessibility `v0.2.14`**; arsip sebelumnya `v0.2.6` di `artifacts/releases/kk-grosir-0.2.6-rc.zip`, `v0.2.5` di `artifacts/releases/rollback-0.2.5/kk-grosir-0.2.5.zip`, serta `v0.2.4` di `artifacts/releases/rollback-0.2.4/kk-grosir-0.2.4.zip`):
+   - Plugin WordPress (canonical deliverable terbaru `v0.2.15`): `deliverables/kk-grosir.zip` (`v0.2.15`)
    - Workbook template 6 tab: `deliverables/KK_Underwear_Offline_Conversion_Purchase_v1.xlsx` (tidak perlu dibangun ulang selama struktur/style baseline tidak berubah)
    - Apps Script: [apps-script/Code.gs](../apps-script/Code.gs) dan [apps-script/appsscript.json](../apps-script/appsscript.json)
    - Contoh konfigurasi secret: [config/wp-config.example.php](../config/wp-config.example.php)
@@ -139,7 +139,7 @@ Hanya dilakukan setelah pemilik bisnis menyetujui seluruh blocker secara eksplis
    - Pulihkan konten halaman `/grosir/` dari backup jika ingin mengembalikan halaman lama.
    - **Jangan menghapus** tabel `{prefix}kkg_*`, `Klik WA`, `KK_LAST_CHANGE_ID`, maupun data ledger `Closing` saat rollback agar jejak audit dan data transaksi tetap aman.
 4. **Urutan Pembaruan Terkendali & Pemulihan Versi (Plugin + Apps Script)**:
-   - **Langkah pembaruan ke `v0.2.14` + `Code.gs` baru:**
+   - **Langkah pembaruan ke `v0.2.15` + `Code.gs` baru:**
      1. Ambil **backup penuh** (database MySQL, ZIP plugin sebelumnya mis. `kk-grosir-0.2.6-rc.zip` / `kk-grosir-0.2.5.zip`, salinan Google Sheet, dan nilai `KK_LAST_CHANGE_ID`).
      2. **Hentikan trigger Apps Script** (**KK Grosir → Stop trigger KK**).
      3. **Pasang** versi `Code.gs` dan/atau plugin ZIP yang sudah ditinjau (**Plugins → Add New → Upload Plugin**).

@@ -766,11 +766,14 @@ const path = require('node:path');
     assert.equal((await getModeHtml('disabled')).includes('cookiebot-bridge.js'), false, 'disabled mode HTML omits cookiebot-bridge.js');
     assert.equal((await getModeHtml('standalone')).includes('cookiebot-bridge.js'), false, 'standalone mode HTML omits cookiebot-bridge.js');
     assert.equal((await getModeHtml('external')).includes('cookiebot-bridge.js'), true, 'external mode HTML loads cookiebot-bridge.js');
+    assert.equal(((await getModeHtml('disabled')).match(/<script data-cookieconsent="ignore"/g) || []).length, 0, 'disabled mode HTML adds no data-cookieconsent=ignore');
+    assert.equal(((await getModeHtml('standalone')).match(/<script data-cookieconsent="ignore"/g) || []).length, 0, 'standalone mode HTML adds no data-cookieconsent=ignore');
+    assert.equal(((await getModeHtml('external')).match(/<script data-cookieconsent="ignore"/g) || []).length, 3, 'external mode HTML marks inline KKG, landing.js, and cookiebot-bridge.js with data-cookieconsent=ignore');
     function makeCookiebotStub({ hasResponse = false, marketing = false, statistics = false, preferences = false, necessary = true, declined = false, omitRenew = false, persistCookie = false } = {}) {
       const cfg = JSON.stringify({ hasResponse, marketing, statistics, preferences, necessary, declined, omitRenew, persistCookie });
       return `<script>(function(){var cfg=${cfg};function readCookie(){var m=document.cookie.match(/(?:^|; )CookieConsent=([^;]+)/);if(!m)return null;try{return JSON.parse(decodeURIComponent(m[1]));}catch(_){return null;}}var state=cfg.persistCookie&&readCookie()||cfg;function apply(s){window.Cookiebot={hasResponse:!!s.hasResponse,consented:!!s.hasResponse&&!s.declined,declined:!!s.declined,dialog:{visible:!s.hasResponse},consent:{necessary:s.necessary!==false,preferences:!!s.preferences,statistics:!!s.statistics,marketing:!!s.marketing}};if(!cfg.omitRenew){window.Cookiebot.renew=function(){window.__renewCalls=(window.__renewCalls||0)+1;window.Cookiebot.dialog.visible=true;window.dispatchEvent(new Event('CookiebotOnDialogDisplay'));};}window.Cookiebot.show=function(){window.__showCalls=(window.__showCalls||0)+1;window.Cookiebot.dialog.visible=true;window.dispatchEvent(new Event('CookiebotOnDialogDisplay'));};}apply(state);window.__mockCookiebotRespond=function(next){state=Object.assign({},state,next);if(cfg.persistCookie){document.cookie='CookieConsent='+encodeURIComponent(JSON.stringify(state))+'; path=/';}apply(state);window.Cookiebot.dialog.visible=false;window.dispatchEvent(new Event('CookiebotOnConsentReady'));window.dispatchEvent(new Event(state.declined?'CookiebotOnDecline':'CookiebotOnAccept'));window.dispatchEvent(new Event('CookiebotOnLoad'));};})();</script>`;
     }
-    async function cookiebotFixture({ headHtml = '', query = '?gclid=cb-click-123', viewport = { width: 1280, height: 800 }, seedStaleStorage = false, seedCookies = null, abortCookiebot = false, asyncCookiebotBody = null } = {}) {
+    async function cookiebotFixture({ headHtml = '', query = '?gclid=cb-click-123', viewport = { width: 1280, height: 800 }, seedStaleStorage = false, seedCookies = null, abortCookiebot = false, asyncCookiebotBody = null, deferLandingJs = false } = {}) {
       const context = await browser.newContext({ viewport });
       if (seedCookies) await context.addCookies(seedCookies);
       if (seedStaleStorage) {
@@ -782,9 +785,12 @@ const path = require('node:path');
       p.on('console', msg => { if (msg.type() === 'error' && !(abortCookiebot && msg.text().includes('ERR_FAILED'))) consoleErrors.push(msg.text()); });
       p.on('request', req => { if (/googletagmanager\.com|google-analytics\.com|doubleclick\.net|connect\.facebook\.net|facebook\.com\/tr/i.test(req.url())) trackerRequests.push(req.url()); });
       const baseHtml = await getModeHtml('external');
-      const body = baseHtml.replace(/(["']?fallback["']?):(?:'[^']*'|"[^"]*")/, '$1:"https://wa.me/test-only"')
+      let body = baseHtml.replace(/(["']?fallback["']?):(?:'[^']*'|"[^"]*")/, '$1:"https://wa.me/test-only"')
         .replace('<main id="kkg-main" tabindex="-1">', '<main id="kkg-main" tabindex="-1"><a id="test-cta" data-kkg-cta="hero" href="https://wa.me/test-only">Test-only CTA</a>')
         .replace('</head>', headHtml + '</head>');
+      if (deferLandingJs) {
+        body = body.replace(/<script\b[^>]*src="(\/assets\/landing\.js[^"]*)"[^>]*><\/script>/, '<script type="text/plain" data-deferred-landing="$1"></script>');
+      }
       await p.route('http://127.0.0.1:4173/**', (r) => { const u = new URL(r.request().url()); if (u.pathname === '/') { return r.fulfill({ contentType: 'text/html', body }); } return r.continue(); });
       if (abortCookiebot) { await p.route('https://consent.cookiebot.com/uc.js', r => r.abort('failed')); }
       else if (asyncCookiebotBody !== null) { await p.route('https://consent.cookiebot.com/uc.js', async r => { await new Promise(res => setTimeout(res, 80)); await r.fulfill({ status: 200, contentType: 'application/javascript', body: asyncCookiebotBody }); }); }
@@ -890,7 +896,35 @@ const path = require('node:path');
     assert.equal(f.requests[0].token, '', 'blocked Cookiebot WA handoff omits token');
     assert.deepEqual(f.consoleErrors, [], 'no unexpected JS errors when Cookiebot blocked');
     await f.context.close();
-    results.push({ cookiebotBridge: '15 scenarios verified: fail-closed default, granular categories, withdraw/reload persistence, async & blocked fallback, renew/show hooks, WooCommerce/external cookie safety, zero trackers & zero JS errors' });
+    // 16. Out-of-order resilience: cookiebot-bridge.js executes while landing.js is held as type="text/plain", dialog state replays, user consents, then landing.js captures gclid.
+    f = await cookiebotFixture({
+      headHtml: makeCookiebotStub({ hasResponse: false }),
+      query: '?gclid=cb-deferred-777',
+      viewport: { width: 375, height: 700 },
+      deferLandingJs: true
+    });
+    assert.equal(await f.p.evaluate(() => typeof window.KKConsent), 'undefined', 'landing.js held as type=text/plain initially while bridge already ran');
+    await f.p.evaluate(() => window.scrollTo(0, 1100));
+    await f.p.evaluate(() => new Promise((resolve, reject) => {
+      const held = document.querySelector('script[type="text/plain"][data-deferred-landing]');
+      const s = document.createElement('script');
+      s.src = held.getAttribute('data-deferred-landing');
+      s.onload = () => resolve();
+      s.onerror = () => reject(new Error('Failed to load deferred landing.js'));
+      held.replaceWith(s);
+    }));
+    await f.p.waitForTimeout(80);
+    assert.equal(await f.p.locator('[data-kkg-sticky]').isVisible(), false, 'deferred landing.js replays open Cookiebot dialog and keeps mobile sticky hidden');
+    await f.p.evaluate(() => window.__mockCookiebotRespond({ hasResponse: true, marketing: true, statistics: true, declined: false }));
+    await f.p.waitForFunction(() => !document.querySelector('[data-kkg-sticky]').hidden);
+    assert.deepEqual(await f.p.evaluate(() => window.KKConsent.get()), { storage: true, advertising: true, analytics: true, version: 'draft-1' }, 'deferred landing.js syncs Cookiebot consent via kkg:consent-ready');
+    assert.equal(await f.p.evaluate(() => JSON.parse(localStorage.getItem('kkg-click'))?.click?.gclid), 'cb-deferred-777', 'deferred landing.js captures URL gclid immediately on consent sync');
+    await f.p.locator('#test-cta').click(); await f.p.waitForURL('https://wa.me/**');
+    assert.equal(f.requests[0].click.gclid, 'cb-deferred-777', 'WA handoff sends gclid after deferred landing.js sync');
+    assert.match(f.requests[0].token, /^[a-f0-9]{64}$/, 'WA handoff sends 64-hex token after deferred landing.js sync');
+    assert.deepEqual(f.consoleErrors, [], 'zero console errors when landing.js executes after cookiebot-bridge.js');
+    await f.context.close();
+    results.push({ cookiebotBridge: '16 scenarios verified: fail-closed default, granular categories, withdraw/reload persistence, async & blocked fallback, deferred landing.js sync, renew/show hooks, WooCommerce/external cookie safety, zero trackers & zero JS errors' });
     const landingJs = fs.readFileSync('wordpress/kk-grosir/assets/landing.js', 'utf8');
     assert.equal(/window\.addEventListener\(\s*['"]scroll['"]/.test(landingJs), false, 'no ongoing window scroll listener in landing.js');
     for (const width of [320, 375, 390]) {

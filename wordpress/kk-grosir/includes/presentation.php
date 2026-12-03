@@ -43,11 +43,15 @@ function kkg_assets() {
 }
 function kkg_script_loader_tag($tag, $handle) {
     if (!in_array($handle, array('kk-grosir', 'kk-grosir-cookiebot'), true) ||
-        !kkg_is_page() || kkg_consent_mode() !== 'external' ||
-        strpos($tag, 'data-cookieconsent=') !== false) {
+        !kkg_is_page() || kkg_consent_mode() !== 'external') {
         return $tag;
     }
-    return preg_replace('/<script(?=\s)/', '<script data-cookieconsent="ignore"', $tag, 1) ?? $tag;
+    return preg_replace_callback('/<script\b[^>]*>/i', static function ($m) {
+        if (preg_match('/\bdata-cookieconsent\s*=/i', $m[0])) {
+            return $m[0];
+        }
+        return substr($m[0], 0, 7) . ' data-cookieconsent="ignore"' . substr($m[0], 7);
+    }, (string) $tag) ?? (string) $tag;
 }
 function kkg_inline_script_attributes($attributes) {
     if (($attributes['id'] ?? '') === 'kk-grosir-js-before' &&

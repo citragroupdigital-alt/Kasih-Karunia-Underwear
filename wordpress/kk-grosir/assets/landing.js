@@ -129,6 +129,9 @@
     externalDialogOpen = Boolean(event && event.detail && event.detail.open);
     syncOverlays();
   });
+  if (cfg.consentMode === 'external') {
+    window.dispatchEvent(new CustomEvent('kkg:consent-ready'));
+  }
   syncOverlays();
 
   root.querySelectorAll('[data-kkg-settings],[data-kkg-choices]').forEach(el => el.addEventListener('click', openChoices));

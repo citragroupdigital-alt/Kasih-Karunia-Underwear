@@ -71,8 +71,8 @@ check(count($ld['@graph'][3]['itemListElement']) === count(kkg_catalog_items()) 
 check(count($ld['@graph'][4]['mainEntity']) === count(kkg_faq_items()) && count(kkg_faq_items()) === 9, 'FAQPage schema matches 9 FAQ items');
 $ldJson = json_encode($ld);
 check(strpos($ldJson, 'Review') === false && strpos($ldJson, 'AggregateRating') === false, 'No Review or AggregateRating schema emitted');
-check(KKG_VERSION === '0.2.14', 'Plugin/asset version bumped to 0.2.14');
-check(strpos((string) file_get_contents(KKG_DIR . 'kk-grosir.php'), 'Version: 0.2.14') !== false, 'Main plugin header version 0.2.14');
+check(KKG_VERSION === '0.2.15', 'Plugin/asset version bumped to 0.2.15');
+check(strpos((string) file_get_contents(KKG_DIR . 'kk-grosir.php'), 'Version: 0.2.15') !== false, 'Main plugin header version 0.2.15');
 check(kkg_visible_testimonials(array('mode' => 'active'), array()) === array(), 'Empty dataset returns zero items');
 check(kkg_visible_testimonials(array('mode' => 'staging'), array()) === array(), 'Empty dataset returns zero items in staging too');
 check(kkg_testimonial_asset_url('../secrets.webp') === '', 'Path traversal rejected in testimonial asset helper');
@@ -375,10 +375,16 @@ $landingTag = '<script src="/assets/landing.js" id="kk-grosir-js"></script>';
 $bridgeTag = '<script src="/assets/cookiebot-bridge.js" id="kk-grosir-cookiebot-js"></script>';
 $thirdPartyTag = '<script src="https://www.googletagmanager.com/gtag/js" id="google_gtagjs-js"></script>';
 check(kkg_script_loader_tag($landingTag, 'kk-grosir') === '<script data-cookieconsent="ignore" src="/assets/landing.js" id="kk-grosir-js"></script>', 'external adds data-cookieconsent=ignore to kk-grosir');
+$combinedTag = '<script data-cookieconsent="ignore" id="kk-grosir-js-before">window.KKG={"consentMode":"external"};</script>' . "\n" . '<script src="/assets/landing.js?ver=0.2.15" id="kk-grosir-js"></script>';
+$expectedCombinedTag = '<script data-cookieconsent="ignore" id="kk-grosir-js-before">window.KKG={"consentMode":"external"};</script>' . "\n" . '<script data-cookieconsent="ignore" src="/assets/landing.js?ver=0.2.15" id="kk-grosir-js"></script>';
+check(kkg_script_loader_tag($combinedTag, 'kk-grosir') === $expectedCombinedTag, 'external adds data-cookieconsent=ignore to both combined WP_Scripts tags without duplication');
+$combinedExplicitTag = '<script data-cookieconsent="ignore" id="kk-grosir-js-before">window.KKG={"consentMode":"external"};</script>' . "\n" . '<script data-cookieconsent="necessary" src="/assets/landing.js?ver=0.2.15" id="kk-grosir-js"></script>';
+check(kkg_script_loader_tag($combinedExplicitTag, 'kk-grosir') === $combinedExplicitTag, 'script_loader_tag preserves explicit data-cookieconsent on second tag in combined output');
 check(kkg_script_loader_tag($bridgeTag, 'kk-grosir-cookiebot') === '<script data-cookieconsent="ignore" src="/assets/cookiebot-bridge.js" id="kk-grosir-cookiebot-js"></script>', 'external adds data-cookieconsent=ignore to kk-grosir-cookiebot');
 check(kkg_script_loader_tag('<script data-cookieconsent="necessary" src="/assets/cookiebot-bridge.js"></script>', 'kk-grosir-cookiebot') === '<script data-cookieconsent="necessary" src="/assets/cookiebot-bridge.js"></script>', 'script_loader_tag preserves explicit data-cookieconsent attribute');
 check(kkg_script_loader_tag($thirdPartyTag, 'google_gtagjs') === $thirdPartyTag, 'external never alters third-party Site Kit / PYS / WooCommerce scripts');
 check(kkg_inline_script_attributes(array('id' => 'kk-grosir-js-before')) === array('id' => 'kk-grosir-js-before', 'data-cookieconsent' => 'ignore'), 'external adds data-cookieconsent=ignore to kk-grosir-js-before');
+check(kkg_inline_script_attributes(array('id' => 'kk-grosir-js-before', 'data-cookieconsent' => 'necessary')) === array('id' => 'kk-grosir-js-before', 'data-cookieconsent' => 'necessary'), 'inline_script_attributes preserves explicit data-cookieconsent attribute');
 check(kkg_inline_script_attributes(array('id' => 'woocommerce-inline-js')) === array('id' => 'woocommerce-inline-js'), 'external never alters non-KKG inline scripts');
 unset($GLOBALS['kkg_test_is_page'], $GLOBALS['kkg_test_can_manage'], $GLOBALS['kkg_test_styles'], $GLOBALS['kkg_test_scripts'], $GLOBALS['kkg_test_inline_scripts']);
 
